@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CamLink Studio — Phone to Desktop Wireless Camera</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- PeerJS (WebRTC P2P Connection) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+  <!-- QRCode.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    #qrcode img, #qrcode canvas {
+      margin: 0 auto;
+      border-radius: 0.75rem;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-indigo-500 selection:text-white">
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ==================== DESKTOP STUDIO VIEW ==================== -->
+  <div id="desktop-view" class="hidden min-h-screen flex flex-col">
+    <!-- Top Header -->
+    <header class="border-b border-slate-800/80 bg-slate-900/70 backdrop-blur-md sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">CamLink Studio</h1>
+            <p class="text-xs text-slate-400 hidden sm:block">Phone to Desktop Wireless Photo Capture</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3">
+          <!-- Connection Status Pill -->
+          <div id="desktop-status-pill" class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20">
+            <span id="desktop-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="desktop-status-text">Initializing...</span>
+          </div>
+
+          <!-- Test Demo Button (Helpful to test editor without phone) -->
+          <button id="demo-photo-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+            + Test Demo Photo
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LEFT COLUMN: QR Connect Panel (4 cols) -->
+        <aside class="lg:col-span-4 space-y-5">
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-sm font-semibold text-white uppercase tracking-wider">1. Phone Connect Karein</h2>
+              <button id="refresh-peer-btn" type="button" title="New QR Code" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                </svg>
+              </button>
+            </div>
+
+            <!-- QR Code Wrapper -->
+            <div class="bg-white p-4 rounded-2xl flex items-center justify-center min-h-[224px] shadow-inner">
+              <div id="qrcode" class="flex items-center justify-center">
+                <div class="text-slate-500 text-sm animate-pulse">QR Code ban raha hai...</div>
+              </div>
+            </div>
+
+            <p class="text-xs text-slate-400 text-center mt-4 leading-relaxed">
+              Apne phone ke camera ya QR scanner se scan karein. Koi app install karne ki zaroorat nahi hai.
+            </p>
+
+            <!-- Copy Link Box -->
+            <div class="mt-4 flex items-center gap-2">
+              <input id="connect-link-input" type="text" readonly value="Generating link..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none truncate" />
+              <button id="copy-link-btn" type="button" class="shrink-0 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer">
+                Copy
+              </button>
+            </div>
+
+            <!-- Hosting Warning (shown if running in local/preview sandbox) -->
+            <div id="sandbox-warning" class="hidden mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200/90 leading-relaxed">
+              <strong>Note:</strong> Abhi yeh preview/local mode mein hai. Real phone se QR scan karne ke liye is single HTML file ko <strong>GitHub Pages</strong>, <strong>Netlify</strong>, ya <strong>Cloudflare Pages</strong> (HTTPS) par host karein. Abhi test karne ke liye upar <em>"+ Test Demo Photo"</em> dabayein!
+            </div>
+          </div>
+
+          <!-- Quick Guide Card -->
+          <div class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5">
+            <h3 class="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-3">Kaise Kaam Karta Hai?</h3>
+            <ul class="space-y-2.5 text-xs text-slate-400">
+              <li class="flex items-start gap-2.5">
+                <span class="w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-300 font-bold flex items-center justify-center shrink-0">1</span>
+                <span>Phone se QR scan karein — browser mein direct camera khul jaayega.</span>
+              </li>
+              <li class="flex items-start gap-2.5">
+                <span class="w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-300 font-bold flex items-center justify-center shrink-0">2</span>
+                <span>Photo click karte hi P2P connection se 1 second mein yahan aa jaayegi.</span>
+              </li>
+              <li class="flex items-start gap-2.5">
+                <span class="w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-300 font-bold flex items-center justify-center shrink-0">3</span>
+                <span>Passport size auto-crop karein, brightness adjust karein, ya 6-photo print sheet download karein.</span>
+              </li>
+            </ul>
+          </div>
+        </aside>
+
+        <!-- RIGHT COLUMN: Photo Studio & Gallery (8 cols) -->
+        <section class="lg:col-span-8 space-y-6">
+
+          <!-- Active Photo Preview & Editor Card -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 class="text-sm font-semibold text-white uppercase tracking-wider">2. Live Preview &amp; Auto-Crop Studio</h2>
+                <p id="active-photo-meta" class="text-xs text-slate-400 mt-0.5">Koi photo select ya capture nahi hui hai</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="download-single-btn" type="button" disabled class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                  </svg>
+                  Download Photo
+                </button>
+                <button id="download-sheet-btn" type="button" disabled class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
+                  </svg>
+                  6-Photo Passport Sheet
+                </button>
+              </div>
+            </div>
+
+            <!-- Canvas Display Area -->
+            <div class="relative bg-slate-950 border border-slate-800 rounded-2xl min-h-[320px] sm:min-h-[380px] flex items-center justify-center overflow-hidden p-4">
+              <!-- Empty State -->
+              <div id="empty-preview-state" class="text-center max-w-xs">
+                <div class="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto mb-3 text-slate-500">
+                  <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z"/>
+                  </svg>
+                </div>
+                <p class="text-sm font-medium text-slate-300">Photo ka intezaar hai...</p>
+                <p class="text-xs text-slate-500 mt-1">Phone se photo click karein ya "+ Test Demo Photo" button dabakar preview dekhein.</p>
+              </div>
+
+              <!-- Live Edited Canvas -->
+              <canvas id="editor-canvas" class="hidden max-w-full max-h-[420px] rounded-xl shadow-2xl border border-slate-700/60"></canvas>
+            </div>
+
+            <!-- Editor Controls Bar -->
+            <div id="editor-controls" class="mt-4 pt-4 border-t border-slate-800 space-y-4 opacity-50 pointer-events-none transition-opacity">
+              <!-- Crop Aspect Ratio Presets -->
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-medium text-slate-400 mr-1">Crop Size:</span>
+                  <button type="button" data-crop="original" class="crop-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition cursor-pointer">Original</button>
+                  <button type="button" data-crop="passport" class="crop-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">Passport (35×45mm)</button>
+                  <button type="button" data-crop="square" class="crop-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">Square (1:1)</button>
+                  <button type="button" data-crop="4:3" class="crop-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">4:3</button>
+                </div>
+
+                <div class="flex items-center gap-2">
+                  <button id="rotate-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1.5 transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9"/>
+                    </svg>
+                    Rotate 90°
+                  </button>
+                  <button id="reset-edit-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">
+                    Reset
+                  </button>
+                </div>
+              </div>
+
+              <!-- Brightness & Contrast Sliders -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="bg-slate-950/70 rounded-xl p-3 border border-slate-800/80">
+                  <div class="flex justify-between text-xs mb-1.5">
+                    <span class="text-slate-400">Brightness</span>
+                    <span id="brightness-val" class="text-indigo-400 font-semibold">100%</span>
+                  </div>
+                  <input id="brightness-slider" type="range" min="60" max="150" value="100" class="w-full accent-indigo-500 cursor-pointer" />
+                </div>
+                <div class="bg-slate-950/70 rounded-xl p-3 border border-slate-800/80">
+                  <div class="flex justify-between text-xs mb-1.5">
+                    <span class="text-slate-400">Contrast</span>
+                    <span id="contrast-val" class="text-indigo-400 font-semibold">100%</span>
+                  </div>
+                  <input id="contrast-slider" type="range" min="60" max="150" value="100" class="w-full accent-indigo-500 cursor-pointer" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Multiple Photos Gallery Card -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-2">
+                <h2 class="text-sm font-semibold text-white uppercase tracking-wider">3. Received Gallery</h2>
+                <span id="gallery-count" class="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300">0</span>
+              </div>
+              <button id="clear-gallery-btn" type="button" class="hidden text-xs font-medium text-rose-400 hover:text-rose-300 transition cursor-pointer">
+                Clear All
+              </button>
+            </div>
+
+            <div id="gallery-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+              <div id="gallery-empty-msg" class="col-span-full py-8 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
+                Abhi tak koi photo receive nahi hui hai.
+              </div>
+            </div>
+          </div>
+
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== PHONE CAMERA SENDER VIEW ==================== -->
+  <div id="phone-view" class="hidden min-h-screen flex flex-col bg-slate-950 text-white">
+    <!-- Mobile Header -->
+    <header class="px-4 py-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between sticky top-0 z-20">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center">
+          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+          </svg>
+        </div>
+        <span class="font-bold text-sm">CamLink Phone</span>
+      </div>
+      <div id="phone-status-pill" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20">
+        <span id="phone-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="phone-status-text">Connecting...</span>
+      </div>
+    </header>
+
+    <!-- Mobile Body -->
+    <main class="flex-1 p-4 max-w-md w-full mx-auto flex flex-col gap-4">
+
+      <!-- Mode Switcher Tabs -->
+      <div class="grid grid-cols-2 gap-2 bg-slate-900 p-1.5 rounded-2xl border border-slate-800">
+        <button id="tab-native-btn" type="button" class="py-2.5 px-3 rounded-xl text-xs font-semibold bg-indigo-600 text-white transition cursor-pointer">
+          HD Native Camera
+        </button>
+        <button id="tab-live-btn" type="button" class="py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition cursor-pointer">
+          Fast Live Camera
+        </button>
+      </div>
+
+      <!-- Quality Selector -->
+      <div class="flex items-center justify-between bg-slate-900/70 border border-slate-800 rounded-xl px-3.5 py-2.5">
+        <span class="text-xs text-slate-400 font-medium">Transfer Quality</span>
+        <select id="quality-select" class="bg-slate-800 text-slate-100 text-xs font-semibold rounded-lg px-2.5 py-1.5 border border-slate-700 focus:outline-none">
+          <option value="1200">Fast Smooth (1200px)</option>
+          <option value="1920">Full HD (1920px)</option>
+        </select>
+      </div>
+
+      <!-- TAB 1: Native HD Camera Panel -->
+      <div id="panel-native" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4">
+        <div class="w-16 h-16 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center mx-auto text-indigo-400">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z"/>
+          </svg>
+        </div>
+        <div>
+          <h2 class="text-base font-bold text-white">Phone Camera Se Click Karein</h2>
+          <p class="text-xs text-slate-400 mt-1">Isse aapke phone ka asli autofocus aur HDR camera khulega aur photo turant desktop par chali jaayegi.</p>
+        </div>
+
+        <input type="file" id="native-camera-input" accept="image/*" capture="environment" class="hidden" />
+        <button id="native-capture-btn" type="button" disabled class="w-full py-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 disabled:opacity-40 text-white font-bold text-base shadow-lg shadow-indigo-500/25 transition active:scale-[0.98] cursor-pointer">
+          📷 Photo Click Karein
+        </button>
+
+        <input type="file" id="gallery-upload-input" accept="image/*" class="hidden" />
+        <button id="gallery-upload-btn" type="button" disabled class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-semibold text-xs border border-slate-700 transition cursor-pointer">
+          Ya Phone Gallery Se Photo Bhejein
+        </button>
+      </div>
+
+      <!-- TAB 2: Fast Live Camera Panel -->
+      <div id="panel-live" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+        <div class="relative bg-black rounded-xl overflow-hidden aspect-[3/4] flex items-center justify-center">
+          <video id="live-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+          <div id="live-flash" class="absolute inset-0 bg-white opacity-0 pointer-events-none transition-opacity duration-150"></div>
+          <!-- Passport Alignment Guide Overlay -->
+          <div class="absolute inset-0 pointer-events-none flex items-center justify-center">
+            <div class="w-44 h-56 border-2 border-dashed border-white/40 rounded-3xl"></div>
+          </div>
+          <button id="flip-camera-btn" type="button" class="absolute top-3 right-3 p-2.5 rounded-full bg-slate-900/70 backdrop-blur text-white border border-white/15 cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+          </button>
+        </div>
+
+        <button id="live-shutter-btn" type="button" disabled class="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-bold text-base shadow-lg transition active:scale-[0.98] cursor-pointer">
+          ⚡ Instant Capture &amp; Send
+        </button>
+      </div>
+
+      <!-- Sent History Strip -->
+      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="text-xs font-semibold text-slate-300">Bheji Gayi Photos</span>
+          <span id="sent-count" class="text-xs font-bold text-indigo-400">0 sent</span>
+        </div>
+        <div id="sent-strip" class="flex gap-2 overflow-x-auto pb-1 min-h-[56px] items-center">
+          <span class="text-xs text-slate-500">Koi photo abhi tak send nahi hui.</span>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+  <script>
+    /**
+     * Global App State
+     */
+    const state = {
+      photos: [], // { id, dataUrl, timestamp, width, height }
+      activePhotoId: null,
+      cropMode: 'original', // 'original' | 'passport' | 'square' | '4:3'
+      rotation: 0, // 0, 90, 180, 270
+      brightness: 100,
+      contrast: 100,
+      peer: null,
+      conn: null,
+      liveStream: null,
+      facingMode: 'environment',
+      sentCount: 0,
+    };
+
+    /**
+     * Utility: Show custom toast notification (no alert())
+     */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/40 text-rose-200',
+        info: 'bg-slate-900/95 border-indigo-500/40 text-slate-100',
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs font-medium backdrop-blur-md transition-all duration-300 translate-y-0 opacity-100 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-6px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    /**
+     * Utility: Safe Clipboard Copy using execCommand (works in iFrames)
+     */
+    function copyToClipboard(text) {
+      try {
+        const tempInput = document.createElement('textarea');
+        tempInput.value = text;
+        tempInput.style.position = 'fixed';
+        tempInput.style.opacity = '0';
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+        showToast('Connect link copy ho gaya!', 'success');
+      } catch (err) {
+        showToast('Copy karne mein samasya aayi.', 'error');
+      }
+    }
+
+    /**
+     * App Entrypoint
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      const params = new URLSearchParams(window.location.search);
+      const targetPeerId = params.get('connect');
+
+      if (targetPeerId) {
+        initPhoneMode(targetPeerId);
+      } else {
+        initDesktopMode();
+      }
+    });
+
+    /* =========================================================================
+       DESKTOP STUDIO MODE
+    ========================================================================= */
+    function initDesktopMode() {
+      document.getElementById('desktop-view').classList.remove('hidden');
+
+      // Show helpful hosting note if opened in local file or sandboxed preview
+      if (
+        window.location.protocol === 'file:' ||
+        window.location.href.startsWith('about:') ||
+        window.location.href.startsWith('blob:') ||
+        window.location.hostname === 'localhost'
+      ) {
+        document.getElementById('sandbox-warning').classList.remove('hidden');
+      }
+
+      setupDesktopPeer();
+      bindDesktopUIEvents();
+    }
+
+    function setDesktopStatus(text, tone = 'amber') {
+      const pill = document.getElementById('desktop-status-pill');
+      const dot = document.getElementById('desktop-status-dot');
+      const label = document.getElementById('desktop-status-text');
+      label.textContent = text;
+
+      const styles = {
+        amber: ['bg-amber-500/10 text-amber-300 border-amber-500/20', 'bg-amber-400 animate-pulse'],
+        green: ['bg-emerald-500/10 text-emerald-300 border-emerald-500/20', 'bg-emerald-400'],
+        red: ['bg-rose-500/10 text-rose-300 border-rose-500/20', 'bg-rose-400'],
+      };
+      const [pillCls, dotCls] = styles[tone] || styles.amber;
+      pill.className = `flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border ${pillCls}`;
+      dot.className = `w-2 h-2 rounded-full ${dotCls}`;
+    }
+
+    function setupDesktopPeer() {
+      try {
+        if (state.peer) {
+          state.peer.destroy();
+        }
+        setDesktopStatus('QR Code ban raha hai...', 'amber');
+        const qrContainer = document.getElementById('qrcode');
+        qrContainer.innerHTML = '<div class="text-slate-500 text-xs animate-pulse">Generating QR...</div>';
+
+        const peer = new Peer();
+        state.peer = peer;
+
+        peer.on('open', (id) => {
+          setDesktopStatus('Ready — Phone se scan karein', 'amber');
+          const baseUrl =
+            window.location.origin && window.location.origin !== 'null'
+              ? `${window.location.origin}${window.location.pathname}`
+              : 'https://your-hosted-domain.com/index.html';
+
+          const connectUrl = `${baseUrl}?connect=${id}`;
+          document.getElementById('connect-link-input').value = connectUrl;
+
+          qrContainer.innerHTML = '';
+          new QRCode(qrContainer, {
+            text: connectUrl,
+            width: 196,
+            height: 196,
+            colorDark: '#0f172a',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.M,
+          });
+        });
+
+        peer.on('connection', (conn) => {
+          state.conn = conn;
+          setDesktopStatus('Phone Connected!', 'green');
+          showToast('Phone successfully connect ho gaya!', 'success');
+
+          conn.on('data', (data) => {
+            if (data && data.type === 'photo' && data.image) {
+              addReceivedPhoto(data.image);
+              showToast('Nayi photo receive hui!', 'success');
+              // Acknowledge back to phone
+              try {
+                conn.send({ type: 'ack' });
+              } catch (_) {}
+            }
+          });
+
+          conn.on('close', () => {
+            setDesktopStatus('Phone Disconnected — Scan Again', 'amber');
+            showToast('Phone disconnect ho gaya.', 'info');
+          });
+        });
+
+        peer.on('error', (err) => {
+          console.error('PeerJS error:', err);
+          setDesktopStatus('Connection Error (Retry)', 'red');
+        });
+      } catch (error) {
+        console.error('Failed to init Peer:', error);
+        setDesktopStatus('Offline / Preview Mode', 'amber');
+      }
+    }
+
+    function bindDesktopUIEvents() {
+      // Refresh QR button
+      document.getElementById('refresh-peer-btn').addEventListener('click', () => {
+        setupDesktopPeer();
+        showToast('Naya QR Code generate kiya ja raha hai...', 'info');
+      });
+
+      // Copy link button
+      document.getElementById('copy-link-btn').addEventListener('click', () => {
+        const val = document.getElementById('connect-link-input').value;
+        if (val && val.startsWith('http')) {
+          copyToClipboard(val);
+        }
+      });
+
+      // Demo Photo button (generates a crisp synthetic portrait on canvas for testing)
+      document.getElementById('demo-photo-btn').addEventListener('click', () => {
+        const demoUrl = createDemoPortraitDataUrl();
+        addReceivedPhoto(demoUrl);
+        showToast('Demo photo add ho gayi! Ab crop aur sheet test karein.', 'success');
+      });
+
+      // Crop aspect ratio buttons
+      document.querySelectorAll('.crop-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.cropMode = btn.dataset.crop;
+          updateCropButtonsUI();
+          renderActivePhotoCanvas();
+        });
+      });
+
+      // Rotate 90° button
+      document.getElementById('rotate-btn').addEventListener('click', () => {
+        state.rotation = (state.rotation + 90) % 360;
+        renderActivePhotoCanvas();
+      });
+
+      // Reset edits button
+      document.getElementById('reset-edit-btn').addEventListener('click', () => {
+        state.cropMode = 'original';
+        state.rotation = 0;
+        state.brightness = 100;
+        state.contrast = 100;
+        document.getElementById('brightness-slider').value = 100;
+        document.getElementById('contrast-slider').value = 100;
+        document.getElementById('brightness-val').textContent = '100%';
+        document.getElementById('contrast-val').textContent = '100%';
+        updateCropButtonsUI();
+        renderActivePhotoCanvas();
+      });
+
+      // Sliders
+      document.getElementById('brightness-slider').addEventListener('input', (e) => {
+        state.brightness = Number(e.target.value);
+        document.getElementById('brightness-val').textContent = `${state.brightness}%`;
+        renderActivePhotoCanvas();
+      });
+
+      document.getElementById('contrast-slider').addEventListener('input', (e) => {
+        state.contrast = Number(e.target.value);
+        document.getElementById('contrast-val').textContent = `${state.contrast}%`;
+        renderActivePhotoCanvas();
+      });
+
+      // Download single edited photo
+      document.getElementById('download-single-btn').addEventListener('click', () => {
+        const canvas = document.getElementById('editor-canvas');
+        if (!state.activePhotoId || canvas.classList.contains('hidden')) return;
+        const link = document.createElement('a');
+        link.download = `camlink-${state.cropMode}-${Date.now()}.jpg`;
+        link.href = canvas.toDataURL('image/jpeg', 0.94);
+        link.click();
+        showToast('Photo download ho rahi hai!', 'success');
+      });
+
+      // Download 6-Photo Passport Print Sheet (4x6 inch @ 300 DPI = 1200x1800)
+      document.getElementById('download-sheet-btn').addEventListener('click', () => {
+        generatePassportPrintSheet();
+      });
+
+      // Clear Gallery
+      document.getElementById('clear-gallery-btn').addEventListener('click', () => {
+        state.photos = [];
+        state.activePhotoId = null;
+        renderGallery();
+        clearEditorCanvas();
+        showToast('Gallery clear kar di gayi.', 'info');
+      });
+    }
+
+    function updateCropButtonsUI() {
+      document.querySelectorAll('.crop-btn').forEach((btn) => {
+        if (btn.dataset.crop === state.cropMode) {
+          btn.className = 'crop-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition cursor-pointer';
+        } else {
+          btn.className = 'crop-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer';
+        }
+      });
+    }
+
+    function addReceivedPhoto(dataUrl) {
+      const id = 'photo_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      state.photos.unshift({ id, dataUrl, timestamp: timeStr });
+      selectPhoto(id);
+      renderGallery();
+    }
+
+    function selectPhoto(id) {
+      state.activePhotoId = id;
+      state.rotation = 0;
+      renderGallery();
+      renderActivePhotoCanvas();
+    }
+
+    function deletePhoto(id) {
+      state.photos = state.photos.filter((p) => p.id !== id);
+      if (state.activePhotoId === id) {
+        state.activePhotoId = state.photos.length > 0 ? state.photos[0].id : null;
+      }
+      renderGallery();
+      if (state.activePhotoId) {
+        renderActivePhotoCanvas();
+      } else {
+        clearEditorCanvas();
+      }
+    }
+
+    function clearEditorCanvas() {
+      document.getElementById('editor-canvas').classList.add('hidden');
+      document.getElementById('empty-preview-state').classList.remove('hidden');
+      document.getElementById('editor-controls').classList.add('opacity-50', 'pointer-events-none');
+      document.getElementById('download-single-btn').disabled = true;
+      document.getElementById('download-sheet-btn').disabled = true;
+      document.getElementById('active-photo-meta').textContent = 'Koi photo select ya capture nahi hui hai';
+    }
+
+    /**
+     * Renders the currently selected photo with rotation, crop aspect ratio, and filters
+     */
+    function renderActivePhotoCanvas() {
+      const photo = state.photos.find((p) => p.id === state.activePhotoId);
+      if (!photo) {
+        clearEditorCanvas();
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        // Step 1: Draw rotated image onto an offscreen canvas
+        const rotatedCanvas = document.createElement('canvas');
+        const isSwap = state.rotation === 90 || state.rotation === 270;
+        rotatedCanvas.width = isSwap ? img.height : img.width;
+        rotatedCanvas.height = isSwap ? img.width : img.height;
+
+        const rCtx = rotatedCanvas.getContext('2d');
+        rCtx.translate(rotatedCanvas.width / 2, rotatedCanvas.height / 2);
+        rCtx.rotate((state.rotation * Math.PI) / 180);
+        rCtx.drawImage(img, -img.width / 2, -img.height / 2);
+
+        // Step 2: Calculate center-crop region based on selected aspect ratio
+        let targetRatio = null;
+        if (state.cropMode === 'passport') targetRatio = 35 / 45;
+        else if (state.cropMode === 'square') targetRatio = 1;
+        else if (state.cropMode === '4:3') targetRatio = 4 / 3;
+
+        let sx = 0, sy = 0, sw = rotatedCanvas.width, sh = rotatedCanvas.height;
+        if (targetRatio) {
+          const currentRatio = sw / sh;
+          if (currentRatio > targetRatio) {
+            sw = sh * targetRatio;
+            sx = (rotatedCanvas.width - sw) / 2;
+          } else {
+            sh = sw / targetRatio;
+            sy = (rotatedCanvas.height - sh) / 2;
+          }
+        }
+
+        // Step 3: Draw cropped & filtered image onto main editor canvas
+        const canvas = document.getElementById('editor-canvas');
+        canvas.width = Math.round(sw);
+        canvas.height = Math.round(sh);
+        const ctx = canvas.getContext('2d');
+        ctx.filter = `brightness(${state.brightness}%) contrast(${state.contrast}%)`;
+        ctx.drawImage(rotatedCanvas, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+
+        // Reveal canvas and enable controls
+        document.getElementById('empty-preview-state').classList.add('hidden');
+        canvas.classList.remove('hidden');
+        document.getElementById('editor-controls').classList.remove('opacity-50', 'pointer-events-none');
+        document.getElementById('download-single-btn').disabled = false;
+        document.getElementById('download-sheet-btn').disabled = false;
+        document.getElementById('active-photo-meta').textContent = `Captured at ${photo.timestamp} • ${canvas.width} × ${canvas.height} px`;
+      };
+      img.src = photo.dataUrl;
+    }
+
+    /**
+     * Generates a printable 4x6 inch sheet with 6 Passport Photos (35x45mm aspect)
+     */
+    function generatePassportPrintSheet() {
+      const photo = state.photos.find((p) => p.id === state.activePhotoId);
+      if (!photo) return;
+
+      const img = new Image();
+      img.onload = () => {
+        // Prepare rotated source
+        const rotatedCanvas = document.createElement('canvas');
+        const isSwap = state.rotation === 90 || state.rotation === 270;
+        rotatedCanvas.width = isSwap ? img.height : img.width;
+        rotatedCanvas.height = isSwap ? img.width : img.height;
+        const rCtx = rotatedCanvas.getContext('2d');
+        rCtx.translate(rotatedCanvas.width / 2, rotatedCanvas.height / 2);
+        rCtx.rotate((state.rotation * Math.PI) / 180);
+        rCtx.drawImage(img, -img.width / 2, -img.height / 2);
+
+        // Auto center-crop to 35:45 passport ratio
+        const ratio = 35 / 45;
+        let sx = 0, sy = 0, sw = rotatedCanvas.width, sh = rotatedCanvas.height;
+        if (sw / sh > ratio) {
+          sw = sh * ratio;
+          sx = (rotatedCanvas.width - sw) / 2;
+        } else {
+          sh = sw / ratio;
+          sy = (rotatedCanvas.height - sh) / 2;
+        }
+
+        // Create 4x6 inch landscape canvas (1800 x 1200 px @ 300 DPI)
+        const sheet = document.createElement('canvas');
+        sheet.width = 1800;
+        sheet.height = 1200;
+        const ctx = sheet.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, sheet.width, sheet.height);
+
+        // 3 columns x 2 rows = 6 passport photos
+        const cellW = 413; // ~35mm @ 300dpi
+        const cellH = 531; // ~45mm @ 300dpi
+        const cols = 3;
+        const rows = 2;
+        const gapX = 90;
+        const gapY = 55;
+        const startX = Math.round((sheet.width - (cols * cellW + (cols - 1) * gapX)) / 2);
+        const startY = Math.round((sheet.height - (rows * cellH + (rows - 1) * gapY)) / 2);
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const x = startX + c * (cellW + gapX);
+            const y = startY + r * (cellH + gapY);
+
+            ctx.save();
+            ctx.filter = `brightness(${state.brightness}%) contrast(${state.contrast}%)`;
+            ctx.drawImage(rotatedCanvas, sx, sy, sw, sh, x, y, cellW, cellH);
+            ctx.restore();
+
+            // Subtle cut border
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x, y, cellW, cellH);
+          }
+        }
+
+        const link = document.createElement('a');
+        link.download = `passport-6-sheet-${Date.now()}.jpg`;
+        link.href = sheet.toDataURL('image/jpeg', 0.95);
+        link.click();
+        showToast('6-Photo Passport Print Sheet download ho gayi!', 'success');
+      };
+      img.src = photo.dataUrl;
+    }
+
+    function renderGallery() {
+      const grid = document.getElementById('gallery-grid');
+      const countEl = document.getElementById('gallery-count');
+      const clearBtn = document.getElementById('clear-gallery-btn');
+
+      countEl.textContent = state.photos.length;
+      if (state.photos.length === 0) {
+        clearBtn.classList.add('hidden');
+        grid.innerHTML = `
+          <div class="col-span-full py-8 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
+            Abhi tak koi photo receive nahi hui hai.
+          </div>
+        `;
+        return;
+      }
+
+      clearBtn.classList.remove('hidden');
+      grid.innerHTML = '';
+
+      state.photos.forEach((photo) => {
+        const isActive = photo.id === state.activePhotoId;
+        const card = document.createElement('div');
+        card.className = `group relative rounded-xl overflow-hidden border-2 transition cursor-pointer bg-slate-950 aspect-[4/3] ${
+          isActive ? 'border-indigo-500 ring-2 ring-indigo-500/30' : 'border-slate-800 hover:border-slate-600'
+        }`;
+
+        card.innerHTML = `
+          <img src="${photo.dataUrl}" alt="Captured" class="w-full h-full object-cover" />
+          <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-2 py-1.5 flex items-center justify-between">
+            <span class="text-[10px] font-medium text-slate-200">${photo.timestamp}</span>
+          </div>
+          <button type="button" data-del="${photo.id}" title="Delete" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 hover:bg-rose-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        `;
+
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('[data-del]')) {
+            e.stopPropagation();
+            deletePhoto(photo.id);
+          } else {
+            selectPhoto(photo.id);
+          }
+        });
+
+        grid.appendChild(card);
+      });
+    }
+
+    /**
+     * Generates a clean studio portrait SVG-rendered demo photo on canvas
+     */
+    function createDemoPortraitDataUrl() {
+      const c = document.createElement('canvas');
+      c.width = 900;
+      c.height = 1100;
+      const ctx = c.getContext('2d');
+
+      // Studio light blue backdrop
+      const grad = ctx.createLinearGradient(0, 0, 0, c.height);
+      grad.addColorStop(0, '#dbeafe');
+      grad.addColorStop(1, '#bfdbfe');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      // Shoulders / Suit
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.ellipse(450, 1080, 340, 290, 0, Math.PI, 0);
+      ctx.fill();
+
+      // Shirt collar
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(370, 810);
+      ctx.lineTo(450, 960);
+      ctx.lineTo(530, 810);
+      ctx.closePath();
+      ctx.fill();
+
+      // Neck
+      ctx.fillStyle = '#e2b18e';
+      ctx.fillRect(395, 690, 110, 140);
+
+      // Head
+      ctx.fillStyle = '#f1c29b';
+      ctx.beginPath();
+      ctx.ellipse(450, 500, 175, 220, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Hair
+      ctx.fillStyle = '#1e1b18';
+      ctx.beginPath();
+      ctx.ellipse(450, 380, 182, 130, 0, Math.PI, 0);
+      ctx.fill();
+
+      // Eyes
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.arc(385, 485, 14, 0, Math.PI * 2);
+      ctx.arc(515, 485, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Smile
+      ctx.strokeStyle = '#9a5b3f';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(450, 555, 58, 0.2 * Math.PI, 0.8 * Math.PI);
+      ctx.stroke();
+
+      // Watermark badge
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+      ctx.fillRect(30, 30, 240, 44);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 20px Inter, sans-serif';
+      ctx.fillText('DEMO STUDIO PHOTO', 50, 59);
+
+      return c.toDataURL('image/jpeg', 0.9);
+    }
+
+    /* =========================================================================
+       PHONE CAMERA SENDER MODE
+    ========================================================================= */
+    function initPhoneMode(desktopPeerId) {
+      document.getElementById('phone-view').classList.remove('hidden');
+      bindPhoneUIEvents();
+      connectPhoneToDesktop(desktopPeerId);
+    }
+
+    function setPhoneStatus(text, tone = 'amber') {
+      const pill = document.getElementById('phone-status-pill');
+      const dot = document.getElementById('phone-status-dot');
+      const label = document.getElementById('phone-status-text');
+      label.textContent = text;
+
+      const styles = {
+        amber: ['bg-amber-500/10 text-amber-300 border-amber-500/20', 'bg-amber-400 animate-pulse'],
+        green: ['bg-emerald-500/10 text-emerald-300 border-emerald-500/20', 'bg-emerald-400'],
+        red: ['bg-rose-500/10 text-rose-300 border-rose-500/20', 'bg-rose-400'],
+      };
+      const [pillCls, dotCls] = styles[tone] || styles.amber;
+      pill.className = `flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${pillCls}`;
+      dot.className = `w-2 h-2 rounded-full ${dotCls}`;
+    }
+
+    function connectPhoneToDesktop(desktopPeerId) {
+      try {
+        const peer = new Peer();
+        state.peer = peer;
+
+        peer.on('open', () => {
+          const conn = peer.connect(desktopPeerId, { reliable: true });
+          state.conn = conn;
+
+          conn.on('open', () => {
+            setPhoneStatus('Connected', 'green');
+            document.getElementById('native-capture-btn').disabled = false;
+            document.getElementById('gallery-upload-btn').disabled = false;
+            document.getElementById('live-shutter-btn').disabled = false;
+            showToast('Desktop se connect ho gaya! Photo click karein.', 'success');
+          });
+
+          conn.on('data', (data) => {
+            if (data && data.type === 'ack') {
+              showToast('Desktop par photo pahunch gayi!', 'success');
+            }
+          });
+
+          conn.on('close', () => {
+            setPhoneStatus('Disconnected', 'red');
+            document.getElementById('native-capture-btn').disabled = true;
+            document.getElementById('gallery-upload-btn').disabled = true;
+            document.getElementById('live-shutter-btn').disabled = true;
+          });
+        });
+
+        peer.on('error', (err) => {
+          console.error('Phone Peer error:', err);
+          setPhoneStatus('Error', 'red');
+          showToast('Desktop se connect nahi ho paya. QR dobara scan karein.', 'error');
+        });
+      } catch (err) {
+        setPhoneStatus('Error', 'red');
+      }
+    }
+
+    function bindPhoneUIEvents() {
+      const tabNative = document.getElementById('tab-native-btn');
+      const tabLive = document.getElementById('tab-live-btn');
+      const panelNative = document.getElementById('panel-native');
+      const panelLive = document.getElementById('panel-live');
+
+      tabNative.addEventListener('click', () => {
+        stopLiveCamera();
+        tabNative.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold bg-indigo-600 text-white transition cursor-pointer';
+        tabLive.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition cursor-pointer';
+        panelNative.classList.remove('hidden');
+        panelLive.classList.add('hidden');
+      });
+
+      tabLive.addEventListener('click', () => {
+        tabLive.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold bg-indigo-600 text-white transition cursor-pointer';
+        tabNative.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition cursor-pointer';
+        panelLive.classList.remove('hidden');
+        panelNative.classList.add('hidden');
+        startLiveCamera();
+      });
+
+      // Native Camera & Gallery Triggers
+      const nativeInput = document.getElementById('native-camera-input');
+      const galleryInput = document.getElementById('gallery-upload-input');
+
+      document.getElementById('native-capture-btn').addEventListener('click', () => nativeInput.click());
+      document.getElementById('gallery-upload-btn').addEventListener('click', () => galleryInput.click());
+
+      nativeInput.addEventListener('change', (e) => handleFileSelection(e.target.files[0], nativeInput));
+      galleryInput.addEventListener('change', (e) => handleFileSelection(e.target.files[0], galleryInput));
+
+      // Flip camera
+      document.getElementById('flip-camera-btn').addEventListener('click', () => {
+        state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+        startLiveCamera();
+      });
+
+      // Live shutter capture
+      document.getElementById('live-shutter-btn').addEventListener('click', () => {
+        captureFromLiveVideo();
+      });
+    }
+
+    async function startLiveCamera() {
+      stopLiveCamera();
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: state.facingMode, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: false,
+        });
+        state.liveStream = stream;
+        const video = document.getElementById('live-video');
+        video.srcObject = stream;
+      } catch (err) {
+        console.error('Camera permission error:', err);
+        showToast('Live camera access nahi mila. HTTPS check karein ya HD Native Camera use karein.', 'error');
+      }
+    }
+
+    function stopLiveCamera() {
+      if (state.liveStream) {
+        state.liveStream.getTracks().forEach((t) => t.stop());
+        state.liveStream = null;
+      }
+    }
+
+    function captureFromLiveVideo() {
+      const video = document.getElementById('live-video');
+      if (!video.videoWidth || !state.conn || !state.conn.open) return;
+
+      // Shutter flash animation
+      const flash = document.getElementById('live-flash');
+      flash.style.opacity = '0.85';
+      setTimeout(() => (flash.style.opacity = '0'), 140);
+
+      const maxDim = Number(document.getElementById('quality-select').value) || 1200;
+      const canvas = document.createElement('canvas');
+      let w = video.videoWidth;
+      let h = video.videoHeight;
+      if (w > maxDim) {
+        h = Math.round((h * maxDim) / w);
+        w = maxDim;
+      }
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      sendPhotoDataUrl(dataUrl);
+    }
+
+    function handleFileSelection(file, inputEl) {
+      if (!file || !state.conn || !state.conn.open) return;
+      showToast('Photo compress aur send ho rahi hai...', 'info');
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = Number(document.getElementById('quality-select').value) || 1200;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          sendPhotoDataUrl(compressedDataUrl);
+          inputEl.value = '';
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function sendPhotoDataUrl(dataUrl) {
+      try {
+        state.conn.send({ type: 'photo', image: dataUrl });
+        state.sentCount += 1;
+        document.getElementById('sent-count').textContent = `${state.sentCount} sent`;
+
+        const strip = document.getElementById('sent-strip');
+        if (state.sentCount === 1) strip.innerHTML = '';
+
+        const thumb = document.createElement('img');
+        thumb.src = dataUrl;
+        thumb.className = 'w-14 h-14 rounded-lg object-cover border border-indigo-500/40 shrink-0';
+        strip.prepend(thumb);
+      } catch (err) {
+        showToast('Photo send karne mein error aaya.', 'error');
+      }
+    }
+  </script>
+</body>
+</html>
